@@ -1,4 +1,5 @@
 {
+<<<<<<< HEAD
   "name": "pulseworks-backend",
   "version": "1.0.0",
   "description": "Secure PulseWorks AI Express API with MongoDB, Helmet, restricted CORS and sanitized CRUD routes",
@@ -21,3 +22,31 @@
   },
   "devDependencies": { "nodemon": "^3.1.9" }
 }
+=======
+  "name": "pulseworks-ai",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "lucide-react": "^0.468.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.17.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "eslint": "^9.17.0",
+    "eslint-plugin-react-hooks": "^5.1.0",
+    "eslint-plugin-react-refresh": "^0.4.16",
+    "globals": "^15.14.0",
+    "vite": "^6.0.7"
+  }
+}
+>>>>>>> f7d742e73f5ec737019703c6c62e10c29c43dcc3

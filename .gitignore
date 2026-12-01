@@ -1,4 +1,16 @@
 node_modules/
+<<<<<<< HEAD
 .env
 .env.*
 !.env.example
+=======
+dist/
+.env
+.env.local
+.DS_Store
+
+node_modules/
+dist/
+.env
+.env.local
+>>>>>>> f7d742e73f5ec737019703c6c62e10c29c43dcc3
