@@ -1,7 +1,9 @@
+const mongoose = require('mongoose');
 const Task = require('../models/Task');
 const User = require('../models/User');
 const asyncHandler = require('../utils/asyncHandler');
 const { pick } = require('../utils/sanitize');
+const { uploadTaskImage, deleteTaskImage } = require('../services/cloudinary');
 const FIELDS = ['title', 'description', 'status', 'priority', 'dueDate', 'assignedTo'];
 
 const listTasks = asyncHandler(async (req, res) => {
@@ -51,4 +53,59 @@ const deleteTask = asyncHandler(async (req, res) => {
   res.status(204).send();
 });
 
-module.exports = { listTasks, getTask, createTask, updateTask, deleteTask };
+const authorizeTaskAttachment = asyncHandler(async (req, res, next) => {
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    return res.status(400).json({ message: 'Invalid task ID.' });
+  }
+  const task = await Task.findById(req.params.id);
+  if (!task) return res.status(404).json({ message: 'Task not found.' });
+  if (req.user.role !== 'admin' && task.createdBy.toString() !== req.user._id.toString()) {
+    return res.status(403).json({ message: 'You cannot update this task.' });
+  }
+  req.task = task;
+  next();
+});
+
+const addTaskAttachment = asyncHandler(async (req, res) => {
+  const { task } = req;
+  if (!req.file) return res.status(400).json({ message: 'Choose an image file.' });
+
+  const uploaded = await uploadTaskImage(req.file.buffer, req.file.originalname);
+  const originalName = req.file.originalname
+    .replace(/[\\/\0-\x1f\x7f]/g, '_')
+    .slice(0, 255) || 'image';
+  task.attachments.push({
+    url: uploaded.url,
+    publicId: uploaded.publicId,
+    originalName,
+    mimeType: req.file.mimetype,
+    size: req.file.size,
+  });
+
+  try {
+    await task.save();
+  } catch (saveError) {
+    try {
+      await deleteTaskImage(uploaded.publicId);
+    } catch (cleanupError) {
+      console.error('Failed to clean up an unrecorded Cloudinary task attachment:', cleanupError.message);
+    }
+    throw saveError;
+  }
+
+  res.status(201).json({
+    message: 'Task attachment uploaded successfully.',
+    attachment: task.attachments[task.attachments.length - 1],
+    task,
+  });
+});
+
+module.exports = {
+  listTasks,
+  getTask,
+  createTask,
+  updateTask,
+  deleteTask,
+  authorizeTaskAttachment,
+  addTaskAttachment,
+};

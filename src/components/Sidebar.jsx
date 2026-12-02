@@ -2,13 +2,13 @@ import { LayoutDashboard, CheckSquare, FolderKanban, Files, Users, Settings, Hel
 
 const items = [
   { label: "Dashboard", icon: LayoutDashboard },
-  { label: "My Tasks", icon: CheckSquare, count: "8" },
+  { label: "My Tasks", icon: CheckSquare },
   { label: "Projects", icon: FolderKanban },
   { label: "Documents", icon: Files },
   { label: "Team", icon: Users },
 ];
 
-export default function Sidebar({ active, onNavigate, open, onClose }) {
+export default function Sidebar({ active, onNavigate, open, onClose, taskCount }) {
   return (
     <>
       {open && <button className="sidebar-backdrop" aria-label="Close navigation" onClick={onClose} />}
@@ -23,7 +23,7 @@ export default function Sidebar({ active, onNavigate, open, onClose }) {
         <nav className="sidebar-nav">
           {items.map(({ label, icon: Icon, count }) => (
             <button key={label} className={`sidebar-link ${active === label ? "active" : ""}`} onClick={() => { onNavigate(label); onClose(); }}>
-              <Icon size={18} strokeWidth={1.8} /><span>{label}</span>{count && <span className="nav-count">{count}</span>}
+              <Icon size={18} strokeWidth={1.8} /><span>{label}</span>{label === "My Tasks" ? <span className="nav-count">{taskCount}</span> : count && <span className="nav-count">{count}</span>}
             </button>
           ))}
         </nav>

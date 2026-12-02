@@ -1,5 +1,4 @@
 {
-<<<<<<< HEAD
   "name": "pulseworks-backend",
   "version": "1.0.0",
   "description": "Secure PulseWorks AI Express API with MongoDB, Helmet, restricted CORS and sanitized CRUD routes",
@@ -7,46 +6,32 @@
   "scripts": {
     "start": "node server.js",
     "dev": "nodemon server.js",
+    "dev:frontend": "vite --configLoader runner --host 127.0.0.1",
+    "build:frontend": "vite build --configLoader runner",
     "check": "node --check server.js && node --check config/db.js && node --check models/User.js && node --check models/Task.js"
   },
-  "engines": { "node": ">=18" },
+  "engines": {
+    "node": ">=18"
+  },
   "dependencies": {
     "bcryptjs": "^2.4.3",
+    "cloudinary": "^2.11.0",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "express-rate-limit": "^7.5.0",
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
-    "mongoose": "^8.9.5"
-  },
-  "devDependencies": { "nodemon": "^3.1.9" }
-}
-=======
-  "name": "pulseworks-ai",
-  "private": true,
-  "version": "1.0.0",
-  "type": "module",
-  "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview",
-    "lint": "eslint ."
-  },
-  "dependencies": {
     "lucide-react": "^0.468.0",
+    "mongoose": "^8.9.5",
+    "multer": "^2.5.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "zod": "^3.24.1"
   },
   "devDependencies": {
-    "@eslint/js": "^9.17.0",
     "@vitejs/plugin-react": "^4.3.4",
-    "eslint": "^9.17.0",
-    "eslint-plugin-react-hooks": "^5.1.0",
-    "eslint-plugin-react-refresh": "^0.4.16",
-    "globals": "^15.14.0",
+    "nodemon": "^3.1.9",
     "vite": "^6.0.7"
   }
 }
->>>>>>> f7d742e73f5ec737019703c6c62e10c29c43dcc3

@@ -17,12 +17,18 @@ Open `.env` and set:
 - `MONGO_URI`: your MongoDB connection string (keep it secret)
 - `JWT_SECRET`: a random secret at least 32 characters long
 - `CLIENT_ORIGINS`: exact frontend origins, comma-separated (e.g. `http://localhost:5173,http://localhost:5174`)
+- `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET`: server-side Cloudinary credentials used for task image attachments; never expose these to the frontend.
 
-Start development server:
+Run the backend and frontend in separate PowerShell terminals from the project folder:
 ```powershell
 npm run dev
 ```
-Or production mode:
+```powershell
+npm run dev:frontend
+```
+Open `http://localhost:5173`. The frontend calls `http://localhost:5000/api` by default; set `VITE_API_BASE_URL` if your API uses a different address.
+
+For backend production mode:
 ```powershell
 npm start
 ```
@@ -50,6 +56,7 @@ The API defaults to `http://localhost:5000`.
 | GET | `/api/tasks/:id` | Read task |
 | PATCH | `/api/tasks/:id` | Update task |
 | DELETE | `/api/tasks/:id` | Delete task |
+| POST | `/api/tasks/:id/attachments` | Upload one image attachment (owner or admin) |
 
 ## Example requests
 
@@ -84,6 +91,11 @@ Create task (with Bearer token):
 3. In Postman Authorization, choose **Bearer Token** and paste it.
 4. `POST http://localhost:5000/api/tasks` with task JSON.
 5. Test `GET`, `PATCH`, and `DELETE` at `/api/tasks/:id` using the returned task `_id`.
+
+Upload an image attachment with the same Bearer token:
+1. Send `POST http://localhost:5000/api/tasks/<TASK_ID>/attachments`.
+2. Use `multipart/form-data` with a file field named `attachment`.
+3. JPG, PNG, WebP, and GIF images are accepted up to 5 MB. The response includes the HTTPS Cloudinary URL saved on the task.
 
 ## Security notes
 - Helmet sets security response headers; `x-powered-by` is disabled.

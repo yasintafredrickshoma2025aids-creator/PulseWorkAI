@@ -1,5 +1,21 @@
 const mongoose = require('mongoose');
 
+const taskAttachmentSchema = new mongoose.Schema({
+  url: {
+    type: String,
+    required: true,
+    validate: {
+      validator: (value) => typeof value === 'string' && value.startsWith('https://'),
+      message: 'Attachment URL must use HTTPS.',
+    },
+  },
+  publicId: { type: String, required: true },
+  originalName: { type: String, required: true, maxlength: 255 },
+  mimeType: { type: String, required: true },
+  size: { type: Number, required: true, min: 1, max: 5 * 1024 * 1024 },
+  uploadedAt: { type: Date, default: Date.now },
+}, { _id: true });
+
 const taskSchema = new mongoose.Schema({
   title: { type: String, required: true, trim: true, minlength: 2, maxlength: 160 },
   description: { type: String, trim: true, maxlength: 5000, default: '' },
@@ -8,6 +24,7 @@ const taskSchema = new mongoose.Schema({
   dueDate: { type: Date, default: null },
   assignedTo: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+  attachments: { type: [taskAttachmentSchema], default: [] },
 }, { timestamps: true, versionKey: false });
 
 module.exports = mongoose.model('Task', taskSchema);
