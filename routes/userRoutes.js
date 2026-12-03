@@ -1,7 +1,10 @@
 const router = require('express').Router();
-const { protect } = require('../middleware/auth');
+const { protect, authorizeRoles } = require('../middleware/auth');
+const { requireAllowedOrigin } = require('../middleware/security');
 const controller = require('../controllers/userController');
 router.use(protect);
-router.route('/').get(controller.listUsers);
-router.route('/:id').get(controller.getUser).patch(controller.updateUser).delete(controller.deleteUser);
+router.get('/', authorizeRoles('admin'), controller.listUsers);
+router.get('/:id', controller.getUser);
+router.patch('/:id', requireAllowedOrigin, controller.updateUser);
+router.delete('/:id', requireAllowedOrigin, controller.deleteUser);
 module.exports = router;

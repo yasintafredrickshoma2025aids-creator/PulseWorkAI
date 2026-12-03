@@ -2,27 +2,89 @@ const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const asyncHandler = require('../utils/asyncHandler');
 const { pick } = require('../utils/sanitize');
+const { COOKIE_NAME, getSessionLifetime, getSessionCookieOptions, clearSessionCookie } = require('../utils/sessionCookie');
 
-function createToken(userId) {
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PASSWORD_PATTERN = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9\s]).{12,128}$/;
+
+function logAuthDiagnostic(stage, normalizedEmail, details = {}) {
+  console.info('[auth-diagnostic]', {
+    stage,
+    normalizedEmail,
+    database: User.db.name || 'unknown',
+    ...details,
+  });
+}
+
+function createToken(userId, version = 0) {
   if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) throw new Error('JWT_SECRET must be at least 32 characters.');
-  return jwt.sign({}, process.env.JWT_SECRET, { subject: userId.toString(), expiresIn: process.env.JWT_EXPIRES_IN || '7d' });
+  const { expiresIn } = getSessionLifetime();
+  return jwt.sign({ version }, process.env.JWT_SECRET, { subject: userId.toString(), expiresIn });
 }
 
 const register = asyncHandler(async (req, res) => {
-  const data = pick(req.body, ['name', 'email', 'password']);
-  if (!data.name || !data.email || !data.password) return res.status(400).json({ message: 'Name, email and password are required.' });
-  if (!/^\S+@\S+\.\S+$/.test(data.email)) return res.status(400).json({ message: 'Enter a valid email address.' });
-  if (data.password.length < 8) return res.status(400).json({ message: 'Password must be at least 8 characters.' });
-  const user = await User.create(data);
-  res.status(201).json({ user, token: createToken(user._id) });
+  const data = pick(req.body, ['name', 'email']);
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+  const name = data.name;
+  const email = typeof data.email === 'string' ? data.email.trim().toLowerCase() : '';
+  if (typeof name !== 'string' || name.length < 2 || name.length > 80 || !email || !password) {
+    return res.status(400).json({ message: 'Name, email and password are required.' });
+  }
+  if (email.length > 254 || !EMAIL_PATTERN.test(email)) return res.status(400).json({ message: 'Enter a valid email address.' });
+  if (!PASSWORD_PATTERN.test(password)) {
+    return res.status(400).json({ message: 'Password must be 12–128 characters and include uppercase, lowercase, a number and a symbol.' });
+  }
+  const existingUser = await User.exists({ email });
+  logAuthDiagnostic('registration.email_lookup', email, { userFound: Boolean(existingUser) });
+  if (existingUser) return res.status(409).json({ message: 'An account with this email already exists.' });
+  const user = await User.create({ name, email, password, role: 'member' });
+  logAuthDiagnostic('registration.user_saved', email);
+  res.cookie(COOKIE_NAME, createToken(user._id, user.tokenVersion), getSessionCookieOptions());
+  res.status(201).json({ message: 'Account created successfully.', user: user.toJSON() });
 });
 
 const login = asyncHandler(async (req, res) => {
-  const data = pick(req.body, ['email', 'password']);
-  if (!data.email || !data.password) return res.status(400).json({ message: 'Email and password are required.' });
-  const user = await User.findOne({ email: data.email.toLowerCase() }).select('+password');
-  if (!user || !(await user.comparePassword(data.password))) return res.status(401).json({ message: 'Email or password is incorrect.' });
-  res.json({ user: user.toJSON(), token: createToken(user._id) });
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+  if (!email || !password) return res.status(400).json({ message: 'Email and password are required.' });
+  if (email.length > 254 || !EMAIL_PATTERN.test(email)) return res.status(400).json({ message: 'Enter a valid email address.' });
+  const user = await User.findOne({ email }).select('+password +tokenVersion');
+  logAuthDiagnostic('login.email_lookup', email, { userFound: Boolean(user) });
+  if (!user) return res.status(401).json({ message: 'Email or password is incorrect.' });
+  const passwordMatches = await user.comparePassword(password);
+  logAuthDiagnostic('login.password_compare', email, { passwordMatches });
+  if (!passwordMatches) return res.status(401).json({ message: 'Email or password is incorrect.' });
+  if (user.role === 'user') {
+    user.role = 'member';
+    await user.save();
+  }
+  res.cookie(COOKIE_NAME, createToken(user._id, user.tokenVersion), getSessionCookieOptions());
+  logAuthDiagnostic('login.authenticated', email, { role: user.role });
+  res.json({ message: 'Logged in successfully.', user: user.toJSON() });
 });
 
-module.exports = { register, login };
+const currentUser = asyncHandler(async (req, res) => {
+  const user = await User.findById(req.user._id).select('name email role createdAt updatedAt');
+  if (!user) return res.status(401).json({ message: 'User account not found.' });
+  res.json({ user });
+});
+
+const logout = asyncHandler(async (req, res) => {
+  const token = req.cookies?.[COOKIE_NAME];
+  if (token && process.env.JWT_SECRET) {
+    try {
+      const payload = jwt.verify(token, process.env.JWT_SECRET);
+      const user = await User.findById(payload.sub).select('+tokenVersion');
+      if (user && (payload.version || 0) === user.tokenVersion) {
+        user.tokenVersion += 1;
+        await user.save();
+      }
+    } catch (error) {
+      if (error.name !== 'JsonWebTokenError' && error.name !== 'TokenExpiredError' && error.name !== 'NotBeforeError') throw error;
+    }
+  }
+  clearSessionCookie(res);
+  res.json({ message: 'Logged out successfully.' });
+});
+
+module.exports = { register, login, currentUser, logout };

@@ -16,7 +16,8 @@ const listTasks = asyncHandler(async (req, res) => {
 const getTask = asyncHandler(async (req, res) => {
   const task = await Task.findById(req.params.id).populate('assignedTo', 'name email').populate('createdBy', 'name email');
   if (!task) return res.status(404).json({ message: 'Task not found.' });
-  if (req.user.role !== 'admin' && task.createdBy._id.toString() !== req.user._id.toString()) return res.status(403).json({ message: 'You cannot access this task.' });
+  const ownerId = task.createdBy?._id || task.createdBy;
+  if (req.user.role !== 'admin' && ownerId?.toString() !== req.user._id.toString()) return res.status(403).json({ message: 'You cannot access this task.' });
   res.json({ task });
 });
 

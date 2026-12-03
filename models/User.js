@@ -5,7 +5,8 @@ const userSchema = new mongoose.Schema({
   name: { type: String, required: true, trim: true, minlength: 2, maxlength: 80 },
   email: { type: String, required: true, unique: true, lowercase: true, trim: true, maxlength: 254 },
   password: { type: String, required: true, minlength: 8, select: false },
-  role: { type: String, enum: ['user', 'admin'], default: 'user' },
+  role: { type: String, enum: ['member', 'admin'], default: 'member' },
+  tokenVersion: { type: Number, default: 0, select: false },
 }, { timestamps: true, versionKey: false });
 
 userSchema.pre('save', async function hashPassword() {
@@ -20,6 +21,7 @@ userSchema.methods.comparePassword = function comparePassword(candidate) {
 userSchema.set('toJSON', {
   transform(_doc, ret) {
     delete ret.password;
+    delete ret.tokenVersion;
     return ret;
   },
 });

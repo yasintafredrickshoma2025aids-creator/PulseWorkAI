@@ -1,9 +1,12 @@
 const router = require('express').Router();
 const { protect } = require('../middleware/auth');
+const { requireAllowedOrigin } = require('../middleware/security');
 const { uploadTaskAttachment } = require('../middleware/taskAttachmentUpload');
 const controller = require('../controllers/taskController');
 router.use(protect);
 router.route('/').get(controller.listTasks).post(controller.createTask);
-router.post('/:id/attachments', controller.authorizeTaskAttachment, uploadTaskAttachment, controller.addTaskAttachment);
-router.route('/:id').get(controller.getTask).patch(controller.updateTask).delete(controller.deleteTask);
+router.post('/:id/attachments', requireAllowedOrigin, controller.authorizeTaskAttachment, uploadTaskAttachment, controller.addTaskAttachment);
+router.get('/:id', controller.getTask);
+router.patch('/:id', requireAllowedOrigin, controller.updateTask);
+router.delete('/:id', requireAllowedOrigin, controller.deleteTask);
 module.exports = router;
