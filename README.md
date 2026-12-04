@@ -9,7 +9,8 @@ Requirements: Node.js 18+ and MongoDB.
 1. In `pulseworks-backend`, install dependencies and configure `.env` using `.env.example` as a reference. Keep the existing `.env` and all credentials private.
 2. Set `MONGODB_URI` (or the supported legacy `MONGO_URI`), a random `JWT_SECRET` of at least 32 characters, `JWT_EXPIRES_IN` (for example `7d`), `FRONTEND_URL` (the exact Vite origin), and `NODE_ENV`.
 3. Keep Cloudinary credentials in the backend `.env` only. For local development, set `FRONTEND_URL=http://localhost:5173` and `COOKIE_SAME_SITE=lax`.
-4. In `PulseWorks_AI_Project\pulseworks-ai`, install frontend dependencies and set `VITE_API_BASE_URL=http://localhost:5000` in its local environment file.
+4. To enable task summaries, set `OPENAI_API_KEY` and `OPENAI_MODEL=gpt-4.1-mini` in the backend `.env`. Keep the key server-side; never add a `VITE_` prefix.
+5. In `PulseWorks_AI_Project\pulseworks-ai`, install frontend dependencies and set `VITE_API_BASE_URL=http://localhost:5000` in its local environment file.
 
 Run the API from `pulseworks-backend`:
 
@@ -35,6 +36,8 @@ The API listens on port 5000 and Vite typically serves the app on port 5173.
 - `GET /api/auth/me` returns the current safe user profile.
 - Members can access and modify their own tasks and profile. Admins can view all tasks and users, manage task CRUD, and change another account's role.
 - Task attachment upload remains `POST /api/tasks/:id/attachments`, with ownership enforced by the API.
+- Each task card can request a summary from `POST /api/ai/summarize`; it requires the authenticated session cookie and accepts `{ "task": { "title": "...", "description": "...", "status": "...", "priority": "...", "dueDate": "..." } }`.
+- AI summaries are limited to five requests per authenticated user per 15-minute window in each backend process. The endpoint returns a summary, key points, and next actions.
 - Unsafe browser requests must have an Origin/Referer matching the configured frontend allow-list. CORS uses the same exact origins and credentials.
 
 For cross-site deployments, serve the frontend and API over HTTPS, set `COOKIE_SAME_SITE=none`, and configure `FRONTEND_URL`/`CLIENT_ORIGINS` to the exact frontend origin. The API also validates the Origin or Referer on every state-changing request as CSRF protection.
@@ -65,6 +68,7 @@ The command requires the account to exist and changes only its role. Do not expo
 | GET/POST | `/api/tasks` | Authenticated |
 | GET/PATCH/DELETE | `/api/tasks/:id` | Owner or admin |
 | POST | `/api/tasks/:id/attachments` | Owner or admin |
+| POST | `/api/ai/summarize` | Authenticated; 5 requests per 15 minutes |
 | GET | `/api/users/:id` | Owner or admin |
 | PATCH/DELETE | `/api/users/:id` | Owner or admin; profile updates cannot change roles |
 
