@@ -12,7 +12,14 @@ function normalizeOrigin(value) {
 const allowedOrigins = [...new Set([
   ...(process.env.CLIENT_ORIGINS || '').split(','),
   process.env.FRONTEND_URL || '',
-  ...(process.env.NODE_ENV === 'production' ? [] : ['http://localhost:5173', 'http://localhost:5174']),
+  ...(process.env.NODE_ENV === 'production'
+    ? []
+    : [
+      'http://localhost:5173',
+      'http://localhost:5174',
+      'http://127.0.0.1:5173',
+      'http://127.0.0.1:5174',
+    ]),
 ].map((origin) => normalizeOrigin(origin.trim())).filter(Boolean))];
 
 const corsOptions = {

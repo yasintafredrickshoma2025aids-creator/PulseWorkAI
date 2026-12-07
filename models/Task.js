@@ -17,6 +17,8 @@ const taskAttachmentSchema = new mongoose.Schema({
 }, { _id: true });
 
 const taskSchema = new mongoose.Schema({
+  workspaceId: { type: mongoose.Schema.Types.ObjectId, ref: 'Workspace', required: true, index: true },
+  activityVersion: { type: Number, default: 0, select: false },
   title: { type: String, required: true, trim: true, minlength: 2, maxlength: 160 },
   description: { type: String, trim: true, maxlength: 5000, default: '' },
   status: { type: String, enum: ['todo', 'in-progress', 'completed'], default: 'todo' },
@@ -26,5 +28,12 @@ const taskSchema = new mongoose.Schema({
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
   attachments: { type: [taskAttachmentSchema], default: [] },
 }, { timestamps: true, versionKey: false });
+
+taskSchema.set('toJSON', {
+  transform(_doc, ret) {
+    delete ret.activityVersion;
+    return ret;
+  },
+});
 
 module.exports = mongoose.model('Task', taskSchema);

@@ -1,10 +1,11 @@
 const router = require('express').Router();
 const { protect } = require('../middleware/auth');
+const requirePersonalWorkspace = require('../middleware/personalWorkspace');
 const { requireAllowedOrigin } = require('../middleware/security');
 const { uploadTaskAttachment } = require('../middleware/taskAttachmentUpload');
 const controller = require('../controllers/taskController');
-router.use(protect);
-router.route('/').get(controller.listTasks).post(controller.createTask);
+router.use(protect, requirePersonalWorkspace);
+router.route('/').get(controller.listTasks).post(requireAllowedOrigin, controller.createTask);
 router.post('/:id/attachments', requireAllowedOrigin, controller.authorizeTaskAttachment, uploadTaskAttachment, controller.addTaskAttachment);
 router.get('/:id', controller.getTask);
 router.patch('/:id', requireAllowedOrigin, controller.updateTask);

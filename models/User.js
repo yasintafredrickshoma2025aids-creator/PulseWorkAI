@@ -6,6 +6,7 @@ const userSchema = new mongoose.Schema({
   email: { type: String, required: true, unique: true, lowercase: true, trim: true, maxlength: 254 },
   password: { type: String, required: true, minlength: 8, select: false },
   role: { type: String, enum: ['member', 'admin'], default: 'member' },
+  workspaceId: { type: mongoose.Schema.Types.ObjectId, ref: 'Workspace', default: null, index: true },
   tokenVersion: { type: Number, default: 0, select: false },
 }, { timestamps: true, versionKey: false });
 

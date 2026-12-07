@@ -7,9 +7,12 @@
     "start": "node server.js",
     "dev": "nodemon server.js",
     "admin:promote": "node scripts/promote-admin.js",
+    "dev:accounts": "node scripts/setup-dev-accounts.js",
+    "verify:db": "node scripts/verify-mongodb-integration.js",
+    "test": "node --test test/**/*.test.js",
     "dev:frontend": "vite --configLoader runner --host localhost ../PulseWorks_AI_Project/pulseworks-ai",
     "build:frontend": "vite build --configLoader runner ../PulseWorks_AI_Project/pulseworks-ai",
-    "check": "node --check server.js && node --check config/db.js && node --check models/User.js && node --check models/Task.js"
+    "check": "node --check server.js && node --check config/db.js && node --check models/User.js && node --check models/Task.js && node --check services/devAccountsSetup.js && node --check services/workspaceChat.js && node --check realtime/publishWorkspaceEvent.js && node --check scripts/setup-dev-accounts.js"
   },
   "engines": {
     "node": ">=18"
@@ -28,7 +31,8 @@
     "mongoose": "^8.9.5",
     "multer": "^2.5.0",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "socket.io": "^4.8.4"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.4",

@@ -4,20 +4,20 @@ const User = require('../models/User');
 const asyncHandler = require('../utils/asyncHandler');
 const { pick } = require('../utils/sanitize');
 const { uploadTaskImage, deleteTaskImage } = require('../services/cloudinary');
+const { publishWorkspaceEvent } = require('../realtime/publishWorkspaceEvent');
 const FIELDS = ['title', 'description', 'status', 'priority', 'dueDate', 'assignedTo'];
 
 const listTasks = asyncHandler(async (req, res) => {
-  const filter = req.user.role === 'admin' ? {} : { createdBy: req.user._id };
+  const filter = { workspaceId: req.workspace._id };
   if (req.query.status && ['todo', 'in-progress', 'completed'].includes(req.query.status)) filter.status = req.query.status;
   const tasks = await Task.find(filter).populate('assignedTo', 'name email').populate('createdBy', 'name email').sort({ createdAt: -1 });
   res.json({ count: tasks.length, tasks });
 });
 
 const getTask = asyncHandler(async (req, res) => {
-  const task = await Task.findById(req.params.id).populate('assignedTo', 'name email').populate('createdBy', 'name email');
+  const task = await Task.findOne({ _id: req.params.id, workspaceId: req.workspace._id })
+    .populate('assignedTo', 'name email').populate('createdBy', 'name email');
   if (!task) return res.status(404).json({ message: 'Task not found.' });
-  const ownerId = task.createdBy?._id || task.createdBy;
-  if (req.user.role !== 'admin' && ownerId?.toString() !== req.user._id.toString()) return res.status(403).json({ message: 'You cannot access this task.' });
   res.json({ task });
 });
 
@@ -25,32 +25,111 @@ const createTask = asyncHandler(async (req, res) => {
   const data = pick(req.body, FIELDS);
   if (!data.title || data.title.length < 2) return res.status(400).json({ message: 'Task title is required (minimum 2 characters).' });
   if (data.assignedTo) {
-    const assignee = await User.findById(data.assignedTo);
-    if (!assignee) return res.status(400).json({ message: 'assignedTo must be a valid user ID.' });
+    const assignee = await User.findOne({ _id: data.assignedTo, workspaceId: req.workspace._id });
+    if (!assignee) return res.status(400).json({ message: 'assignedTo must be a user in this workspace.' });
   }
-  const task = await Task.create({ ...data, createdBy: req.user._id });
+  const task = await Task.create({
+    ...data,
+    workspaceId: req.workspace._id,
+    activityVersion: 1,
+    createdBy: req.user._id,
+  });
+  await publishWorkspaceEvent({
+    io: req.app.get('io'),
+    workspaceId: task.workspaceId,
+    actor: req.user,
+    eventType: 'task.created',
+    description: `created task "${task.title}"`,
+    relatedTaskId: task._id,
+    dedupeKey: `task:${task._id}:1:task.created`,
+  });
+  if (task.assignedTo) {
+    await publishWorkspaceEvent({
+      io: req.app.get('io'),
+      workspaceId: task.workspaceId,
+      actor: req.user,
+      eventType: 'task.assigned',
+      description: `assigned "${task.title}"`,
+      relatedTaskId: task._id,
+      dedupeKey: `task:${task._id}:1:task.assigned`,
+    });
+  }
   res.status(201).json({ task });
 });
 
 const updateTask = asyncHandler(async (req, res) => {
-  const task = await Task.findById(req.params.id);
+  const task = await Task.findOne({ _id: req.params.id, workspaceId: req.workspace._id })
+    .select('+activityVersion');
   if (!task) return res.status(404).json({ message: 'Task not found.' });
-  if (req.user.role !== 'admin' && task.createdBy.toString() !== req.user._id.toString()) return res.status(403).json({ message: 'You cannot update this task.' });
   const data = pick(req.body, FIELDS);
   if (data.assignedTo) {
-    const assignee = await User.findById(data.assignedTo);
-    if (!assignee) return res.status(400).json({ message: 'assignedTo must be a valid user ID.' });
+    const assignee = await User.findOne({ _id: data.assignedTo, workspaceId: req.workspace._id });
+    if (!assignee) return res.status(400).json({ message: 'assignedTo must be a user in this workspace.' });
   }
+  const previousStatus = task.status;
+  const previousAssignee = task.assignedTo?.toString() || '';
   Object.assign(task, data);
+  task.activityVersion = (task.activityVersion || 0) + 1;
   await task.save();
+  const eventVersion = task.activityVersion;
+  const eventOptions = {
+    io: req.app.get('io'),
+    workspaceId: task.workspaceId,
+    actor: req.user,
+    relatedTaskId: task._id,
+  };
+  if (previousStatus !== task.status) {
+    const completed = task.status === 'completed';
+    await publishWorkspaceEvent({
+      ...eventOptions,
+      eventType: completed ? 'task.completed' : 'task.status_changed',
+      title: completed ? 'Task completed' : 'Task status changed',
+      description: completed
+        ? `completed task "${task.title}"`
+        : `changed the status of "${task.title}" to ${task.status}`,
+      dedupeKey: `task:${task._id}:${eventVersion}:${completed ? 'task.completed' : 'task.status_changed'}`,
+    });
+  }
+  const currentAssignee = task.assignedTo?.toString() || '';
+  if (previousAssignee !== currentAssignee) {
+    const assignee = currentAssignee ? await User.findById(currentAssignee).select('name') : null;
+    await publishWorkspaceEvent({
+      ...eventOptions,
+      eventType: 'task.assigned',
+      title: 'Task assigned',
+      description: currentAssignee
+        ? `assigned "${task.title}" to ${assignee?.name || 'a workspace member'}`
+        : `unassigned "${task.title}"`,
+      ...(currentAssignee && currentAssignee !== String(req.user._id) ? { recipientIds: [currentAssignee] } : {}),
+      dedupeKey: `task:${task._id}:${eventVersion}:task.assigned`,
+    });
+  }
+  if (previousStatus === task.status && previousAssignee === currentAssignee) {
+    await publishWorkspaceEvent({
+      ...eventOptions,
+      eventType: 'task.updated',
+      description: `updated task "${task.title}"`,
+      dedupeKey: `task:${task._id}:${eventVersion}:task.updated`,
+    });
+  }
   res.json({ task });
 });
 
 const deleteTask = asyncHandler(async (req, res) => {
-  const task = await Task.findById(req.params.id);
+  const task = await Task.findOne({ _id: req.params.id, workspaceId: req.workspace._id })
+    .select('+activityVersion');
   if (!task) return res.status(404).json({ message: 'Task not found.' });
-  if (req.user.role !== 'admin' && task.createdBy.toString() !== req.user._id.toString()) return res.status(403).json({ message: 'You cannot delete this task.' });
+  const { _id, workspaceId, title, activityVersion } = task;
   await task.deleteOne();
+  await publishWorkspaceEvent({
+    io: req.app.get('io'),
+    workspaceId,
+    actor: req.user,
+    eventType: 'task.deleted',
+    description: `deleted task "${title}"`,
+    relatedTaskId: _id,
+    dedupeKey: `task:${_id}:${activityVersion || 0}:task.deleted`,
+  });
   res.status(204).send();
 });
 
@@ -58,11 +137,9 @@ const authorizeTaskAttachment = asyncHandler(async (req, res, next) => {
   if (!mongoose.isValidObjectId(req.params.id)) {
     return res.status(400).json({ message: 'Invalid task ID.' });
   }
-  const task = await Task.findById(req.params.id);
+  const task = await Task.findOne({ _id: req.params.id, workspaceId: req.workspace._id })
+    .select('+activityVersion');
   if (!task) return res.status(404).json({ message: 'Task not found.' });
-  if (req.user.role !== 'admin' && task.createdBy.toString() !== req.user._id.toString()) {
-    return res.status(403).json({ message: 'You cannot update this task.' });
-  }
   req.task = task;
   next();
 });
@@ -82,6 +159,7 @@ const addTaskAttachment = asyncHandler(async (req, res) => {
     mimeType: req.file.mimetype,
     size: req.file.size,
   });
+  task.activityVersion = (task.activityVersion || 0) + 1;
 
   try {
     await task.save();
@@ -94,9 +172,20 @@ const addTaskAttachment = asyncHandler(async (req, res) => {
     throw saveError;
   }
 
+  const attachment = task.attachments[task.attachments.length - 1];
+  await publishWorkspaceEvent({
+    io: req.app.get('io'),
+    workspaceId: task.workspaceId,
+    actor: req.user,
+    eventType: 'attachment.uploaded',
+    description: `uploaded an attachment to "${task.title}"`,
+    relatedTaskId: task._id,
+    dedupeKey: `task:${task._id}:${task.activityVersion}:attachment.uploaded`,
+  });
+
   res.status(201).json({
     message: 'Task attachment uploaded successfully.',
-    attachment: task.attachments[task.attachments.length - 1],
+    attachment,
     task,
   });
 });

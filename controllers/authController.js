@@ -3,9 +3,13 @@ const User = require('../models/User');
 const asyncHandler = require('../utils/asyncHandler');
 const { pick } = require('../utils/sanitize');
 const { COOKIE_NAME, getSessionLifetime, getSessionCookieOptions, clearSessionCookie } = require('../utils/sessionCookie');
-
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const PASSWORD_PATTERN = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9\s]).{12,128}$/;
+const Workspace = require('../models/Workspace');
+const { ensurePersonalWorkspace } = require('../services/workspaces');
+const {
+  isValidEmail,
+  isValidPassword,
+  normalizeEmail,
+} = require('../utils/authValidation');
 
 function logAuthDiagnostic(stage, normalizedEmail, details = {}) {
   console.info('[auth-diagnostic]', {
@@ -26,28 +30,41 @@ const register = asyncHandler(async (req, res) => {
   const data = pick(req.body, ['name', 'email']);
   const password = typeof req.body?.password === 'string' ? req.body.password : '';
   const name = data.name;
-  const email = typeof data.email === 'string' ? data.email.trim().toLowerCase() : '';
+  const email = normalizeEmail(data.email);
   if (typeof name !== 'string' || name.length < 2 || name.length > 80 || !email || !password) {
     return res.status(400).json({ message: 'Name, email and password are required.' });
   }
-  if (email.length > 254 || !EMAIL_PATTERN.test(email)) return res.status(400).json({ message: 'Enter a valid email address.' });
-  if (!PASSWORD_PATTERN.test(password)) {
+  if (!isValidEmail(email)) return res.status(400).json({ message: 'Enter a valid email address.' });
+  if (!isValidPassword(password)) {
     return res.status(400).json({ message: 'Password must be 12–128 characters and include uppercase, lowercase, a number and a symbol.' });
   }
   const existingUser = await User.exists({ email });
   logAuthDiagnostic('registration.email_lookup', email, { userFound: Boolean(existingUser) });
   if (existingUser) return res.status(409).json({ message: 'An account with this email already exists.' });
   const user = await User.create({ name, email, password, role: 'member' });
+  try {
+    const workspace = await Workspace.create({ owner: user._id, name: `${user.name}'s Workspace` });
+    user.workspaceId = workspace._id;
+    await user.save();
+  } catch (error) {
+    try {
+      await Workspace.deleteOne({ owner: user._id });
+      await User.deleteOne({ _id: user._id });
+    } catch (cleanupError) {
+      console.error('Failed to clean up an account after workspace provisioning failed:', cleanupError);
+    }
+    throw error;
+  }
   logAuthDiagnostic('registration.user_saved', email);
   res.cookie(COOKIE_NAME, createToken(user._id, user.tokenVersion), getSessionCookieOptions());
   res.status(201).json({ message: 'Account created successfully.', user: user.toJSON() });
 });
 
 const login = asyncHandler(async (req, res) => {
-  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const email = normalizeEmail(req.body?.email);
   const password = typeof req.body?.password === 'string' ? req.body.password : '';
   if (!email || !password) return res.status(400).json({ message: 'Email and password are required.' });
-  if (email.length > 254 || !EMAIL_PATTERN.test(email)) return res.status(400).json({ message: 'Enter a valid email address.' });
+  if (!isValidEmail(email)) return res.status(400).json({ message: 'Enter a valid email address.' });
   const user = await User.findOne({ email }).select('+password +tokenVersion');
   logAuthDiagnostic('login.email_lookup', email, { userFound: Boolean(user) });
   if (!user) return res.status(401).json({ message: 'Email or password is incorrect.' });
@@ -58,6 +75,7 @@ const login = asyncHandler(async (req, res) => {
     user.role = 'member';
     await user.save();
   }
+  await ensurePersonalWorkspace(user);
   res.cookie(COOKIE_NAME, createToken(user._id, user.tokenVersion), getSessionCookieOptions());
   logAuthDiagnostic('login.authenticated', email, { role: user.role });
   res.json({ message: 'Logged in successfully.', user: user.toJSON() });
@@ -78,6 +96,7 @@ const logout = asyncHandler(async (req, res) => {
       if (user && (payload.version || 0) === user.tokenVersion) {
         user.tokenVersion += 1;
         await user.save();
+        req.app.get('io')?.in(`user:${user._id}`).disconnectSockets(true);
       }
     } catch (error) {
       if (error.name !== 'JsonWebTokenError' && error.name !== 'TokenExpiredError' && error.name !== 'NotBeforeError') throw error;
