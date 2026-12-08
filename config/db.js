@@ -1,13 +1,21 @@
 const mongoose = require('mongoose');
+const { resolveMongoConnectionConfig } = require('./testDb');
 
 async function connectDB() {
-  const mongoUri = process.env.MONGODB_URI || process.env.MONGO_URI;
-  if (!mongoUri) throw new Error('MONGODB_URI (or legacy MONGO_URI) is missing. Add it to your .env file.');
+  const { uri, dbName, isTest } = resolveMongoConnectionConfig(process.env);
+  if (isTest && (!dbName || dbName === 'pulseworks')) {
+    throw new Error('Refusing to connect automated tests to the production pulseworks database.');
+  }
   mongoose.set('strictQuery', true);
-  await mongoose.connect(mongoUri, {
+  await mongoose.connect(uri, {
+    ...(isTest ? { dbName } : {}),
     serverSelectionTimeoutMS: 10000,
   });
-  console.log(`MongoDB connected: ${mongoose.connection.host}`);
+  if (isTest && mongoose.connection.name === 'pulseworks') {
+    await mongoose.disconnect();
+    throw new Error('Safety abort: test connection resolved to the production pulseworks database.');
+  }
+  console.log(`MongoDB connected: ${mongoose.connection.host} (db: ${mongoose.connection.name})`);
 }
 
 module.exports = connectDB;

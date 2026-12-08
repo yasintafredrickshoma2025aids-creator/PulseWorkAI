@@ -9,7 +9,9 @@
     "admin:promote": "node scripts/promote-admin.js",
     "dev:accounts": "node scripts/setup-dev-accounts.js",
     "verify:db": "node scripts/verify-mongodb-integration.js",
-    "test": "node --test test/**/*.test.js",
+    "test": "jest --runInBand",
+    "test:coverage": "jest --runInBand --coverage",
+    "test:legacy": "node --test test/**/*.test.js",
     "dev:frontend": "vite --configLoader runner --host localhost ../PulseWorks_AI_Project/pulseworks-ai",
     "build:frontend": "vite build --configLoader runner ../PulseWorks_AI_Project/pulseworks-ai",
     "check": "node --check server.js && node --check config/db.js && node --check models/User.js && node --check models/Task.js && node --check services/devAccountsSetup.js && node --check services/workspaceChat.js && node --check realtime/publishWorkspaceEvent.js && node --check scripts/setup-dev-accounts.js"
@@ -36,7 +38,9 @@
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.4",
+    "jest": "^30.5.2",
     "nodemon": "3.1.11",
+    "supertest": "^7.3.2",
     "vite": "^6.0.7"
   }
 }
