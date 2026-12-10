@@ -106,7 +106,7 @@ const markNotificationRead = asyncHandler(async (req, res) => {
   let item = await Notification.findOneAndUpdate(
     { ...filter, readAt: null },
     { $set: { readAt: new Date() } },
-    { new: true }
+    { returnDocument: 'after' }
   ).lean();
   if (!item) item = await Notification.findOne(filter).lean();
   if (!item) return res.status(404).json({ message: 'Notification not found.' });

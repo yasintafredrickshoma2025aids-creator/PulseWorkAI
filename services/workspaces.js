@@ -11,7 +11,7 @@ async function ensurePersonalWorkspace(user) {
     workspace = await Workspace.findOneAndUpdate(
       { owner: user._id },
       { $setOnInsert: { owner: user._id, name: `${user.name}'s Workspace` } },
-      { new: true, upsert: true, setDefaultsOnInsert: true }
+      { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true }
     );
   }
 

@@ -9,6 +9,7 @@ async function connectDB() {
   mongoose.set('strictQuery', true);
   await mongoose.connect(uri, {
     ...(isTest ? { dbName } : {}),
+    ...(uri.startsWith('mongodb+srv://') ? { tls: true } : {}),
     serverSelectionTimeoutMS: 10000,
   });
   if (isTest && mongoose.connection.name === 'pulseworks') {

@@ -9,15 +9,15 @@
     "admin:promote": "node scripts/promote-admin.js",
     "dev:accounts": "node scripts/setup-dev-accounts.js",
     "verify:db": "node scripts/verify-mongodb-integration.js",
-    "test": "jest --runInBand",
-    "test:coverage": "jest --runInBand --coverage",
+    "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --runInBand",
+    "test:coverage": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --runInBand --coverage",
     "test:legacy": "node --test test/**/*.test.js",
     "dev:frontend": "vite --configLoader runner --host localhost ../PulseWorks_AI_Project/pulseworks-ai",
     "build:frontend": "vite build --configLoader runner ../PulseWorks_AI_Project/pulseworks-ai",
     "check": "node --check server.js && node --check config/db.js && node --check models/User.js && node --check models/Task.js && node --check services/devAccountsSetup.js && node --check services/workspaceChat.js && node --check realtime/publishWorkspaceEvent.js && node --check scripts/setup-dev-accounts.js"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=20.19.0"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
@@ -30,7 +30,7 @@
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
     "lucide-react": "^0.468.0",
-    "mongoose": "^8.9.5",
+    "mongoose": "^9.13.4",
     "multer": "^2.5.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

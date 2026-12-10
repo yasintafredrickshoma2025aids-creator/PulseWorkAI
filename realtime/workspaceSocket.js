@@ -214,7 +214,7 @@ function createWorkspaceSocket(io, {
         const item = await notificationModel.findOneAndUpdate(
           { _id: notificationId, recipientId: userId, readAt: null },
           { $set: { readAt: new Date() } },
-          { new: true }
+          { returnDocument: 'after' }
         );
         if (item) {
           io.to(`user:${userId}`).emit('notification:updated', item);

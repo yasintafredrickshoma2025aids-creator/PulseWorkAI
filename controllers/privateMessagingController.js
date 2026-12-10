@@ -293,7 +293,7 @@ const createInvitation = asyncHandler(async (req, res) => {
             rejectedAt: null,
           },
         },
-        { new: true }
+        { returnDocument: 'after' }
       );
     } else {
       invitation = await WorkspaceMembership.create({
@@ -369,7 +369,7 @@ const acceptInvitation = asyncHandler(async (req, res) => {
   const invitation = await WorkspaceMembership.findOneAndUpdate(
     { _id: req.params.invitationId, userId: req.user._id, status: 'pending' },
     { $set: { status: 'active', acceptedAt: new Date(), rejectedAt: null } },
-    { new: true }
+    { returnDocument: 'after' }
   ).populate('workspaceId', 'name owner');
   if (!invitation?.workspaceId) return res.status(404).json({ message: 'Pending invitation not found.' });
 
@@ -423,7 +423,7 @@ const rejectInvitation = asyncHandler(async (req, res) => {
   const invitation = await WorkspaceMembership.findOneAndUpdate(
     { _id: req.params.invitationId, userId: req.user._id, status: 'pending' },
     { $set: { status: 'rejected', rejectedAt: new Date() } },
-    { new: true }
+    { returnDocument: 'after' }
   ).populate('workspaceId', 'name owner');
   if (!invitation?.workspaceId) return res.status(404).json({ message: 'Pending invitation not found.' });
 

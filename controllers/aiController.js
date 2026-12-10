@@ -213,7 +213,7 @@ async function summarizeTask(req, res) {
       headers: {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
-        "HTTP-Referer": "http://localhost:5173",
+        "HTTP-Referer": process.env.FRONTEND_URL || "http://localhost:5173",
         "X-Title": "PulseWorks AI",
       },
       body: JSON.stringify({
