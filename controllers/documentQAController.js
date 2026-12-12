@@ -6,7 +6,8 @@ const { extractText } = require('../services/documentExtractionService');
 const { buildChunkObjects } = require('../services/documentChunkingService');
 const { generateEmbedding, generateBatchEmbeddings } = require('../services/embeddingService');
 const { vectorSearch } = require('../services/vectorSearchService');
-const { uploadTaskDocument } = require('../services/cloudinary');
+const { uploadTaskDocument, deleteTaskDocument } = require('../services/cloudinary');
+const { publishWorkspaceEvent } = require('../realtime/publishWorkspaceEvent');
 
 const MAX_QUESTION_LENGTH = 1000;
 const MAX_CONTEXT_CHARS = 8000;
@@ -223,4 +224,59 @@ const getProcessingStatus = asyncHandler(async (req, res) => {
   return res.status(200).json({ status: 'completed', chunkCount: completedChunks.length });
 });
 
-module.exports = { processDocument, askQuestion, getProcessingStatus };
+// POST /api/tasks/:id/attachments/document
+const addDocumentAttachment = asyncHandler(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    return res.status(400).json({ message: 'Invalid task ID.' });
+  }
+  const task = await Task.findOne({ _id: req.params.id, workspaceId: req.workspace._id })
+    .select('+activityVersion');
+  if (!task) return res.status(404).json({ message: 'Task not found.' });
+  if (String(task.createdBy) !== String(req.user._id)) {
+    return res.status(403).json({ message: 'Access denied.' });
+  }
+  if (!req.file) return res.status(400).json({ message: 'Choose a document file.' });
+
+  const uploaded = await uploadTaskDocument(req.file.buffer, req.file.originalname);
+  const originalName = req.file.originalname
+    .replace(/[\\/\0-\x1f\x7f]/g, '_')
+    .slice(0, 255) || 'document';
+  task.attachments.push({
+    url: uploaded.url,
+    publicId: uploaded.publicId,
+    originalName,
+    mimeType: req.file.mimetype,
+    size: req.file.size,
+  });
+  task.activityVersion = (task.activityVersion || 0) + 1;
+
+  try {
+    await task.save();
+  } catch (saveError) {
+    try {
+      await deleteTaskDocument(uploaded.publicId);
+    } catch (cleanupError) {
+      console.error('Failed to clean up an unrecorded Cloudinary task document:', cleanupError.message);
+    }
+    throw saveError;
+  }
+
+  const attachment = task.attachments[task.attachments.length - 1];
+  await publishWorkspaceEvent({
+    io: req.app.get('io'),
+    workspaceId: task.workspaceId,
+    actor: req.user,
+    eventType: 'attachment.uploaded',
+    description: `uploaded a document to "${task.title}"`,
+    relatedTaskId: task._id,
+    dedupeKey: `task:${task._id}:${task.activityVersion}:attachment.uploaded`,
+  });
+
+  res.status(201).json({
+    message: 'Task document uploaded successfully.',
+    attachment,
+    task,
+  });
+});
+
+module.exports = { processDocument, askQuestion, getProcessingStatus, addDocumentAttachment };
