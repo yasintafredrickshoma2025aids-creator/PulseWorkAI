@@ -75,4 +75,43 @@ function uploadTaskAttachment(req, res, next) {
   });
 }
 
-module.exports = { uploadTaskAttachment, MAX_IMAGE_SIZE, hasValidImageSignature };
+const path = require('node:path');
+
+const MAX_DOC_SIZE = 5 * 1024 * 1024;
+const documentMimeTypes = new Set([
+  'application/pdf',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'text/plain',
+]);
+const documentExtensions = new Set(['.pdf', '.docx', '.txt']);
+
+const docUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_DOC_SIZE, files: 1 },
+  fileFilter: (_req, file, callback) => {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    if (!documentMimeTypes.has(file.mimetype) || !documentExtensions.has(ext)) {
+      const error = new Error('Only PDF, DOCX, or TXT documents are allowed.');
+      error.statusCode = 400;
+      return callback(error);
+    }
+    callback(null, true);
+  },
+});
+
+function uploadTaskDocument(req, res, next) {
+  docUpload.single('attachment')(req, res, (error) => {
+    if (error) {
+      if (error instanceof multer.MulterError) {
+        if (error.code === 'LIMIT_FILE_SIZE') return next(createUploadError('Document must be 5 MB or smaller.', 413));
+        if (error.code === 'LIMIT_UNEXPECTED_FILE') return next(createUploadError('Upload one document using the "attachment" field.', 400));
+        return next(createUploadError('Invalid document upload request.', 400));
+      }
+      return next(error);
+    }
+    if (!req.file) return next(createUploadError('Choose a document file (PDF, DOCX, or TXT) using the "attachment" field.', 400));
+    next();
+  });
+}
+
+module.exports = { uploadTaskAttachment, MAX_IMAGE_SIZE, hasValidImageSignature, uploadTaskDocument, MAX_DOC_SIZE, documentMimeTypes, documentExtensions };
