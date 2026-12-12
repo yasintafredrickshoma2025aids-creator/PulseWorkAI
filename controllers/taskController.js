@@ -3,7 +3,7 @@ const Task = require('../models/Task');
 const User = require('../models/User');
 const asyncHandler = require('../utils/asyncHandler');
 const { pick } = require('../utils/sanitize');
-const { uploadTaskImage, deleteTaskImage } = require('../services/cloudinary');
+const cloudinaryService = require('../services/cloudinary');
 const { publishWorkspaceEvent } = require('../realtime/publishWorkspaceEvent');
 const FIELDS = ['title', 'description', 'status', 'priority', 'dueDate', 'assignedTo'];
 
@@ -148,7 +148,7 @@ const addTaskAttachment = asyncHandler(async (req, res) => {
   const { task } = req;
   if (!req.file) return res.status(400).json({ message: 'Choose an image file.' });
 
-  const uploaded = await uploadTaskImage(req.file.buffer, req.file.originalname);
+  const uploaded = await cloudinaryService.uploadTaskImage(req.file.buffer, req.file.originalname);
   const originalName = req.file.originalname
     .replace(/[\\/\0-\x1f\x7f]/g, '_')
     .slice(0, 255) || 'image';
@@ -165,7 +165,7 @@ const addTaskAttachment = asyncHandler(async (req, res) => {
     await task.save();
   } catch (saveError) {
     try {
-      await deleteTaskImage(uploaded.publicId);
+      await cloudinaryService.deleteTaskImage(uploaded.publicId);
     } catch (cleanupError) {
       console.error('Failed to clean up an unrecorded Cloudinary task attachment:', cleanupError.message);
     }
